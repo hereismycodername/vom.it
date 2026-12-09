@@ -16,10 +16,13 @@ import argparse
 import csv
 import json
 import math
+import os
 import random
 import shutil
 import sys
 from pathlib import Path
+
+os.environ.setdefault("USE_HUB_KERNELS", "0")  # hub-ядра не нужны, а без сети ломают загрузку
 
 import torch
 from huggingface_hub import snapshot_download
@@ -40,7 +43,10 @@ def load_rows(paths: list[Path]) -> list[dict]:
 
 def load_model(model_dir: str, dtype):
     from transformers import AutoModelForImageTextToText
-    return AutoModelForImageTextToText.from_pretrained(model_dir, torch_dtype=dtype)
+    try:  # hub-ядра (пакет kernels) не нужны и ломают офлайн-запуск
+        return AutoModelForImageTextToText.from_pretrained(model_dir, dtype=dtype, use_kernels=False)
+    except TypeError:  # старые transformers не знают use_kernels/dtype
+        return AutoModelForImageTextToText.from_pretrained(model_dir, torch_dtype=dtype)
 
 
 def lora_targets(model) -> list[str]:
