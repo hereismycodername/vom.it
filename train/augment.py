@@ -3,7 +3,8 @@
 Новых задач не придумываем: берём записи train.csv и меняем только форму.
 1. разговорная обёртка вокруг условия («помоги, как решить…»);
 2. ученик не дал ответа («не знаю», «как это решать?», пусто) — диагноз не выдумывает ошибку;
-3. верный ответ в другой записи («x = 4», «Ответ: 18»).
+3. верный ответ в другой записи («x = 4», «Ответ: 18»);
+4. дополнительные казахские записи с верным ответом.
 
     python -m train.augment
 """
@@ -38,6 +39,7 @@ def main() -> None:
     ap.add_argument("--wrap", type=int, default=300)
     ap.add_argument("--noans", type=int, default=200)
     ap.add_argument("--right", type=int, default=120)
+    ap.add_argument("--kk-right", type=int, default=200, help="казахский с верным ответом — самое слабое место")
     args = ap.parse_args()
 
     rnd = random.Random(13)
@@ -61,6 +63,10 @@ def main() -> None:
         if fmt.startswith("x") and r["subject"] != "math":
             fmt = RIGHT_FMT[r["language"]][0]
         out.append({**r, "student_answer": fmt.format(r["correct_answer"]).strip()})
+
+    for r in rnd.sample([r for r in right if r["language"] == "kk"], args.kk_right):
+        pre, post = rnd.choice(WRAP["kk"])
+        out.append({**r, "task": pre + r["task"] + post})
 
     for i, r in enumerate(out):
         r["id"] = f"aug{i}"
