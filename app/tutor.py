@@ -86,7 +86,8 @@ _PREFIX = re.compile(r"^\s*(?:ответ|жауабы?|answer)\s*[:=\-—]?\s*|^
 _UNIT_TAIL = re.compile(r"\s+[^\d\s;()]+$")
 NO_ANSWER = re.compile(r"^\s*$|\?|не\s+знаю|не\s+понимаю|помоги|как\s+(?:это\s+)?(?:решать|решить|сделать)"
                        r"|білмеймін|түсінбедім|көмектес|қалай", re.I)
-CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+# иврит, арабский, индийские, тайский, японский, китайский, корейский — в ru/kk им взяться неоткуда
+CJK = re.compile(r"[\u0590-\u06ff\u0900-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 
 
 def clean_student(answer: str) -> str:
@@ -179,10 +180,13 @@ def leaks(text: str, row: dict) -> bool:
 
 
 def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
-    """Выкидываем куски, где модель всё-таки назвала ответ."""
-    hints = [h for h in ans.hint_steps if not leaks(h, row)]
-    diagnosis = "" if leaks(ans.diagnosis, row) else ans.diagnosis
-    check = "" if leaks(ans.check_question, row) else ans.check_question
+    """Выкидываем куски, где модель назвала ответ или сорвалась в чужой алфавит."""
+    def bad(text: str) -> bool:
+        return leaks(text, row) or bool(CJK.search(text))
+
+    hints = [h for h in ans.hint_steps if not bad(h)]
+    diagnosis = "" if bad(ans.diagnosis) else ans.diagnosis
+    check = "" if bad(ans.check_question) else ans.check_question
     return TutorAnswer(diagnosis, hints, check)
 
 
