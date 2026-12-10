@@ -198,6 +198,20 @@ NO_ANSWER_DIAGNOSIS = {
 }
 
 
+def no_task_answer(row: dict) -> TutorAnswer:
+    """Условие задачи не передано — честно говорим об этом, не гадаем про «верно/неверно»."""
+    kk = row.get("language") == "kk"
+    return TutorAnswer(
+        "Шарт келмеді, сондықтан есепті тексере алмаймын." if kk
+        else "Условие задачи не передано, поэтому я не могу его проверить.",
+        ["Есептің толық шартын қайта жібер." if kk
+         else "Пришли полный текст условия задачи ещё раз.",
+         "Шартпен бірге өз жауабыңды да көрсет." if kk
+         else "Укажи вместе с условием и свой вариант ответа."],
+        "Шарт пен жауап екеуі де дұрыс жіберілді ме?" if kk
+        else "Условие и ответ отправлены полностью?")
+
+
 def finalize(ans: TutorAnswer, row: dict) -> TutorAnswer:
     """Ученик ничего не ответил: модель не должна выдумывать ему ошибку."""
     if student_gave_no_answer(row):
@@ -329,7 +343,7 @@ class Tutor:
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (проверенный ответ, сырой текст последней генерации)."""
         if not str(row.get("task", "")).strip():
-            return finalize(fallback_answer(row), row), ""  # без условия модели нечего разбирать
+            return no_task_answer(row), ""  # без условия модели нечего разбирать
         if len(row["task"]) > MAX_TASK_CHARS:  # длинный prefill на CPU съедает лимит времени
             row = {**row, "task": row["task"][:MAX_TASK_CHARS] + " …"}
         start, raw, best = time.monotonic(), "", None
