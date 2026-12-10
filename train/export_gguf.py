@@ -66,6 +66,7 @@ def main() -> None:
                     help="тип token_embd (он же выходной слой: веса связаны). По умолчанию в Q4_K_M "
                          "это q6_K — 40%% чтения памяти на токен; q4_0 даёт ~+10%% к скорости на CPU")
     ap.add_argument("--out", default=str(ROOT / "models" / "model.gguf"))
+    ap.add_argument("--keep-f16", action="store_true", help="оставить промежуточный f16 GGUF")
     args = ap.parse_args()
 
     src, bin_dir = ensure_source(), ensure_binaries()
@@ -82,7 +83,8 @@ def main() -> None:
         if args.embed_type:
             cmd += ["--token-embedding-type", args.embed_type]
         subprocess.run(cmd + [str(f16), str(out), args.quant], check=True)
-        f16.unlink()
+        if not args.keep_f16:
+            f16.unlink()
     print(f"готово: {out} ({out.stat().st_size / 2**20:.0f} МБ)")
 
 

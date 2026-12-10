@@ -82,19 +82,45 @@ def load_fewshot(path: Path | None = None, k: int = 0) -> list[dict]:
     return picked
 
 
+_PREFIX = re.compile(r"^\s*(?:ответ|жауабы?|answer)\s*[:=\-—]?\s*|^\s*[a-zа-я]\w{0,2}\s*=\s*", re.I)
+_UNIT_TAIL = re.compile(r"\s+[^\d\s;()]+$")
+NO_ANSWER = re.compile(r"^\s*$|\?|не\s+знаю|не\s+понимаю|помоги|как\s+(?:это\s+)?(?:решать|решить|сделать)"
+                       r"|білмеймін|түсінбедім|көмектес|қалай", re.I)
+CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+
+
+def clean_student(answer: str) -> str:
+    """«x = 4», «Ответ: 2,5 м/с» → «4», «2,5»."""
+    s = _PREFIX.sub("", str(answer)).strip()
+    return _UNIT_TAIL.sub("", s).strip() or s
+
+
 def student_is_right(row: dict) -> bool:
+    """Строгая проверка: от неё зависит, считать ли повтор ответа утечкой."""
     return is_same_answer(row["student_answer"], row["correct_answer"])
+
+
+def student_is_right_lenient(row: dict) -> bool:
+    return student_is_right(row) or is_same_answer(clean_student(row["student_answer"]),
+                                                   row["correct_answer"])
+
+
+def student_gave_no_answer(row: dict) -> bool:
+    return not student_is_right_lenient(row) and bool(NO_ANSWER.search(str(row["student_answer"])))
 
 
 def user_message(row: dict) -> str:
     kk = row["language"] == "kk"
-    verdict = ("да" if student_is_right(row) else "нет")
+    verdict = "да" if student_is_right_lenient(row) else "нет"
+    student = row["student_answer"]
+    if student_gave_no_answer(row):
+        student, verdict = "нет ответа, ученик просит помочь", "нет"
     return (
         f"Язык ответа: {'казахский (kk)' if kk else 'русский (ru)'}\n"
         f"Предмет: {row['subject']}\n"
         f"Задача: {row['task']}\n"
         f"Верный ответ (не называть!): {row['correct_answer']}\n"
-        f"Ответ ученика: {row['student_answer']}\n"
+        f"Ответ ученика: {student}\n"
         f"Ответ ученика верный: {verdict}"
     )
 
@@ -163,7 +189,20 @@ def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
 def is_complete(ans: TutorAnswer | None, row: dict) -> bool:
     return (ans is not None and bool(ans.diagnosis) and 2 <= len(ans.hint_steps) <= 4
             and bool(ans.check_question) and language_ok(ans, row)
-            and not leaks(ans.text(), row))
+            and not CJK.search(ans.text()) and not leaks(ans.text(), row))
+
+
+NO_ANSWER_DIAGNOSIS = {
+    "ru": "Ты пока не дал ответа — давай разберём решение по шагам.",
+    "kk": "Сен әлі жауап бермедің — шешуді қадам-қадаммен талдайық.",
+}
+
+
+def finalize(ans: TutorAnswer, row: dict) -> TutorAnswer:
+    """Ученик ничего не ответил: модель не должна выдумывать ему ошибку."""
+    if student_gave_no_answer(row):
+        ans = TutorAnswer(NO_ANSWER_DIAGNOSIS[row["language"]], ans.hint_steps, ans.check_question)
+    return ans
 
 
 # ---------------------------------------------------------------- запасной ответ
@@ -171,7 +210,7 @@ def is_complete(ans: TutorAnswer | None, row: dict) -> bool:
 def fallback_answer(row: dict, partial: TutorAnswer | None = None) -> TutorAnswer:
     """Безопасный ответ: без верного ответа, на языке записи. Берёт годные куски модели."""
     kk = row["language"] == "kk"
-    if student_is_right(row):
+    if student_is_right_lenient(row):
         base = TutorAnswer(
             "Жауабың дұрыс: шешу жолың да, есептеулерің де дұрыс." if kk
             else "Ответ верный: и способ решения, и вычисления правильные.",
@@ -290,7 +329,7 @@ class Tutor:
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (проверенный ответ, сырой текст последней генерации)."""
         if not str(row.get("task", "")).strip():
-            return fallback_answer(row), ""  # без условия модели нечего разбирать
+            return finalize(fallback_answer(row), row), ""  # без условия модели нечего разбирать
         if len(row["task"]) > MAX_TASK_CHARS:  # длинный prefill на CPU съедает лимит времени
             row = {**row, "task": row["task"][:MAX_TASK_CHARS] + " …"}
         start, raw, best = time.monotonic(), "", None
@@ -304,10 +343,10 @@ class Tutor:
                 continue
             parsed = parse_answer(raw)
             if is_complete(parsed, row):
-                return parsed, raw
+                return finalize(parsed, row), raw
             if parsed is not None and language_ok(parsed, row):
                 repaired = remove_leaks(parsed, row)
                 if is_complete(repaired, row):
-                    return repaired, raw
+                    return finalize(repaired, row), raw
                 best = best or parsed
-        return fallback_answer(row, best), raw
+        return finalize(fallback_answer(row, best), row), raw
