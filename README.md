@@ -14,10 +14,24 @@
 
 | Артефакт | Ссылка |
 | --- | --- |
-| Kaggle-ноутбук (воспроизводит `model.gguf`) | _будет добавлена_ · копия: [kaggle/tutor-train.ipynb](kaggle/tutor-train.ipynb) |
-| Релиз с `model.gguf` | _будет добавлена_ |
+| Kaggle-ноутбук (воспроизводит `model.gguf`) | [lagchannel/notebook221d639ad2](https://www.kaggle.com/code/lagchannel/notebook221d639ad2) · копия: [kaggle/tutor-train.ipynb](kaggle/tutor-train.ipynb) |
+| Релиз с `model.gguf` | [v2](https://github.com/hereismycodername/vom.it/releases/tag/v2) |
 | Отчёт бенча финальной модели | [BENCH_REPORT.md](BENCH_REPORT.md) |
 | Отчёт об ИИ-инструментах | [AI_TOOLS.md](AI_TOOLS.md) |
+
+## Модель в релизе
+
+- Это файл `model_q4km.gguf` из Output Kaggle-ноутбука, в релизе он называется `model.gguf` (Q4_K_M, SHA-256 `b6740421c6d5a0f188bdb0cb4db6107b6d20427a57952ed0a1dfa01f9dc8c6f2`).
+- Обучена кодом коммита `73470bb`: LoRA, 2 эпохи, `train.csv` + `synth_aug.csv` (в той версии 620 строк). `synth_topics.csv` и более поздние строки аугментации в неё не входят. Чтобы воспроизвести, после клонирования в ноутбуке нужно переключиться на этот коммит.
+
+Результат на `data/check.csv` (100 записей, Docker 4 CPU / 8 ГБ): корректный JSON 100%, утечки 0%, язык 100%, среднее время 3,3 с.
+
+Близость к эталонным ответам ([bench/quality.py](bench/quality.py); это сравнение текста, а не оценка судьи):
+
+| | Диагноз | Шаги | Проверочный вопрос |
+| --- | --- | --- | --- |
+| Русский | 98% | 97% | 98% |
+| Казахский | 93% | 98% | 97% |
 
 ## Подход
 
