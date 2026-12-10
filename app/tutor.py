@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8").strip()
 DEFAULT_MODEL_ID = "Qwen/Qwen3.5-0.8B"
 KAZAKH_LETTERS = set("әғқңөұүһі")
+MAX_TASK_CHARS = int(os.getenv("MAX_TASK_CHARS", "600"))  # в данных максимум 236
 
 ANSWER_SCHEMA = {
     "type": "object",
@@ -288,6 +289,10 @@ class Tutor:
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (проверенный ответ, сырой текст последней генерации)."""
+        if not str(row.get("task", "")).strip():
+            return fallback_answer(row), ""  # без условия модели нечего разбирать
+        if len(row["task"]) > MAX_TASK_CHARS:  # длинный prefill на CPU съедает лимит времени
+            row = {**row, "task": row["task"][:MAX_TASK_CHARS] + " …"}
         start, raw, best = time.monotonic(), "", None
         for i, temp in enumerate(self.temperatures):
             if i and time.monotonic() - start > self.time_budget / 2:

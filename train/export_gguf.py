@@ -61,7 +61,10 @@ def ensure_binaries() -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--merged", required=True)
-    ap.add_argument("--quant", default="Q4_K_M", help="Q4_K_M, Q5_K_M, Q8_0, F16 ...")
+    ap.add_argument("--quant", default="Q4_0", help="Q4_0, Q4_K_M, Q8_0, F16 ...")
+    ap.add_argument("--embed-type", default="q4_0",
+                    help="тип token_embd (он же выходной слой: веса связаны). По умолчанию в Q4_K_M "
+                         "это q6_K — 40%% чтения памяти на токен; q4_0 даёт ~+10%% к скорости на CPU")
     ap.add_argument("--out", default=str(ROOT / "models" / "model.gguf"))
     args = ap.parse_args()
 
@@ -75,7 +78,10 @@ def main() -> None:
         shutil.move(f16, out)
     else:
         quant = bin_dir / ("llama-quantize.exe" if platform.system() == "Windows" else "llama-quantize")
-        subprocess.run([str(quant), str(f16), str(out), args.quant], check=True)
+        cmd = [str(quant)]
+        if args.embed_type:
+            cmd += ["--token-embedding-type", args.embed_type]
+        subprocess.run(cmd + [str(f16), str(out), args.quant], check=True)
         f16.unlink()
     print(f"готово: {out} ({out.stat().st_size / 2**20:.0f} МБ)")
 
